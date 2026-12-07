@@ -12,8 +12,6 @@ OUT="data"
 RESEARCH_LIMIT=int(os.getenv("MAX_FUNDAMENTAL_CANDIDATES","25"))
 TURNOVER_MIN=float(os.getenv("MIN_DAILY_TURNOVER_CRORE","3"))
 MIN_SCORE=float(os.getenv("MIN_FINAL_SCORE","62"))
-MIN_PRICE=float(os.getenv("MIN_STOCK_PRICE","200"))
-MAX_PRICE=float(os.getenv("MAX_STOCK_PRICE","1000"))
 os.makedirs(OUT,exist_ok=True)
 logging.basicConfig(level=logging.INFO,format="%(asctime)s | %(levelname)s | %(message)s")
 
@@ -173,7 +171,7 @@ def analyze(symbol,candles):
     t2=setup["target_2"] if setup["target_2"] is not None else p+3*risk
     return {"symbol":symbol,"date":str(x.date.date()),"close":round(p,2),"technical_score":min(score,100),\n            "setup_type":setup["setup_type"],"reversal_score":setup["reversal_score"],"breakout_score":setup["breakout_score"],
             "weekly_trend":wt,"rsi":round(rsi,1),"volume_ratio":round(vr,2),"support20":round(sup,2),
-            "entry_low":round(entry_low,2),"entry_high":round(p,2),"stop_loss":round(stop,2),
+            "entry_low":round(entry_low,2),"entry_high":round(entry_high,2),"stop_loss":round(stop,2),
             "target_1":round(t1,2),"target_2":round(t2,2),"target_1_return_pct":round((t1/p-1)*100,2),
             "target_2_return_pct":round((t2/p-1)*100,2),"risk_pct":round((p-stop)/p*100,2),
             "technical_reasons":"; ".join(why)}
@@ -227,8 +225,9 @@ def main():
                 if fscore["fundamental_score"] is None or fscore["fundamental_coverage"]<.45:continue
                 if nscore["news_count_7d"]==0 or nscore["news_sentiment"]<=0:continue
                 if s["turnover_crore"]<TURNOVER_MIN:continue
-                if s["technical_score"]<55 or s["risk_pct"]>5.0:continue
+                if s["setup_type"]=="NONE" or s["technical_score"]<55 or s["risk_pct"]>5.0:continue
                 combined=.45*s["technical_score"]+.40*fscore["fundamental_score"]+.15*nscore["news_score"]
+                if combined<MIN_SCORE:continue
                 researched.append({**s,**fscore,**nscore,"combined_score":round(combined,1)})
             except Exception as e:
                 failures.append({"symbol":s["symbol"],"stage":"research","error":str(e)[:300]})
@@ -240,15 +239,15 @@ def main():
         researched_by_symbol={x["symbol"]:x for x in researched}
         qualified=[]
         for candidate in tech:
-            if candidate["technical_score"] < 55 or candidate["risk_pct"] > 5.0:
+            if candidate.get("setup_type")=="NONE" or candidate["technical_score"] < 55 or candidate["risk_pct"] > 5.0:
                 continue
             if candidate.get("turnover_crore",0) < TURNOVER_MIN:
                 continue
             extra=researched_by_symbol.get(candidate["symbol"],{})
             row={**candidate,**extra}
-            row["combined_score"]=extra.get("combined_score",candidate["technical_score"])
-            row["research_status"]="Fundamental/news researched" if extra else "Technical candidate; not in research pool or research filters not met"
-            row["buy_status"]="BUY WATCHLIST - verify live price and entry"
+            row["combined_score"]=extra.get("combined_score")
+            row["research_status"]="Fundamental/news qualified" if extra else "Technical only; fundamental/news validation incomplete"
+            row["buy_status"]="BUY CANDIDATE - verify live price and entry" if extra else "WATCHLIST ONLY - not a BUY recommendation"
             qualified.append(row)
         qualified.sort(key=lambda x:(x.get("combined_score") or 0,x.get("technical_score",0)),reverse=True)
         columns=["rank","buy_status","research_status","symbol","name","date","close","entry_low","entry_high","stop_loss","target_1","target_2",
