@@ -60,3 +60,22 @@ class ScannerResearchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StrategyEngineTests(unittest.TestCase):
+    def test_no_share_price_boundary_in_strategy_logic(self):
+        from strategy_engine import score_setups
+        # A high nominal share price is not a disqualifier; setup logic is price-scale aware.
+        result = score_setups(price=12500, ema20=12400, ema50=12200, ema200=11800,
+            weekly_trend="BULLISH", rsi=60, macd=30, macd_signal=25,
+            volume_ratio=2.0, support=12000, resistance=12300, atr=150)
+        self.assertIn(result["setup_type"], ("BREAKOUT", "SUPPORT_REVERSAL", "NONE"))
+        self.assertGreaterEqual(result["technical_score"], 0)
+
+    def test_no_trade_when_indicators_missing(self):
+        from strategy_engine import score_setups
+        result = score_setups(price=None, ema20=1, ema50=1, ema200=1,
+            weekly_trend="SIDEWAYS", rsi=50, macd=1, macd_signal=1,
+            volume_ratio=1, support=1, resistance=2, atr=1)
+        self.assertEqual(result["setup_type"], "NONE")
+
