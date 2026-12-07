@@ -3,7 +3,7 @@
 Daily, read-only stock research scanner using **Upstox** market data, company fundamentals and instrument news. It does not place orders and does not promise profits.
 
 ## What it does
-1. Downloads Upstox's daily NSE instrument master and dynamically includes all NSE_EQ / EQ stocks available in the master. No static Nifty 500 or 1,000-symbol list and no stock-price boundary.
+1. Downloads Upstox's daily NSE instrument master and dynamically includes all NSE_EQ / EQ stocks available in the master. No static Nifty 500 or 1,000-symbol list and **no share-price filter**; low-priced and high-priced NSE EQ stocks are eligible if they pass liquidity, data-quality and strategy rules.
 2. Uses batched Upstox full-market quotes for every NSE_EQ stock. It includes all symbols with a valid positive last price and traded volume in the historical scan; the ₹3 crore turnover threshold is applied to final recommendations.
 3. Fetches daily candles for every NSE_EQ stock with a valid positive quote and traded volume. A rolling request throttle stays below Upstox's published API limits; a full scan can take roughly 2.5–3 hours.
 4. Ranks technical swing setups (trend, pullback/support, RSI, MACD, volume, risk and reward).
@@ -27,7 +27,7 @@ Use the Analytics Token rather than a standard access token if available; standa
 ## Schedule
 Weekdays at 4:15 PM IST, after the NSE cash session. Since the full active-universe candle scan is rate-limited, Telegram delivery may be around 6:45–7:00 PM IST. Manual trigger is available under Actions → Daily NSE Top-5 Swing Research → Run workflow.
 
-## Research scoring
+## Strategy and eligibility\n\nBoth support-reversal and breakout setups are scored independently. There is no minimum or maximum share price filter. Liquidity (minimum ₹3 crore traded value), data quality, technical setup, risk and fundamental/news validation are the selection gates. Technical-only candidates are labelled WATCHLIST ONLY and are not BUY recommendations.\n\n## Research scoring
 Combined score: 45% technical setup, 40% fundamentals, 15% recent news. A positive keyword-classified news catalyst is required; negative news disqualifies a candidate. Fundamentals include ROCE, ROE, revenue/profit growth, operating cash flow, valuation relative to sector and liabilities/assets when the API provides sufficient data. News comes from Upstox's instrument news endpoint (articles from the previous 7 days).
 
 ## Important limits and validation
