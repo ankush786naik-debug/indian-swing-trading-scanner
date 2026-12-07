@@ -169,7 +169,8 @@ def analyze(symbol,candles):
     stop=setup["stop_loss"] if setup["stop_loss"] is not None else p-1.5*atr
     risk=p-stop; t1=setup["target_1"] if setup["target_1"] is not None else p+2*risk
     t2=setup["target_2"] if setup["target_2"] is not None else p+3*risk
-    return {"symbol":symbol,"date":str(x.date.date()),"close":round(p,2),"technical_score":min(score,100),\n            "setup_type":setup["setup_type"],"reversal_score":setup["reversal_score"],"breakout_score":setup["breakout_score"],
+    return {"symbol":symbol,"date":str(x.date.date()),"close":round(p,2),"technical_score":min(score,100),
+            "setup_type":setup["setup_type"],"reversal_score":setup["reversal_score"],"breakout_score":setup["breakout_score"],
             "weekly_trend":wt,"rsi":round(rsi,1),"volume_ratio":round(vr,2),"support20":round(sup,2),
             "entry_low":round(entry_low,2),"entry_high":round(entry_high,2),"stop_loss":round(stop,2),
             "target_1":round(t1,2),"target_2":round(t2,2),"target_1_return_pct":round((t1/p-1)*100,2),
