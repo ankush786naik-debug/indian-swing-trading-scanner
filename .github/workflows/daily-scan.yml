@@ -27,7 +27,7 @@ jobs:
           pip install -r requirements.txt
       - name: Validate Python
         run: python -m compileall -q .
-      - name: Run all-NSE swing research
+      - name: Run automated tests\n        run: python -m unittest discover -s tests -v\n      - name: Run all-NSE swing research
         env:
           UPSTOX_ANALYTICS_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
