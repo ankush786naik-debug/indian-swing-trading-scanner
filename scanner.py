@@ -6,11 +6,14 @@ import pandas as pd
 from exporters import export_json
 from telegram_alerts import send_telegram_document, send_telegram_message
 from upstox_client import UpstoxClient
+from strategy_engine import score_setups
 
 OUT="data"
 RESEARCH_LIMIT=int(os.getenv("MAX_FUNDAMENTAL_CANDIDATES","25"))
 TURNOVER_MIN=float(os.getenv("MIN_DAILY_TURNOVER_CRORE","3"))
 MIN_SCORE=float(os.getenv("MIN_FINAL_SCORE","62"))
+MIN_PRICE=float(os.getenv("MIN_STOCK_PRICE","200"))
+MAX_PRICE=float(os.getenv("MAX_STOCK_PRICE","1000"))
 os.makedirs(OUT,exist_ok=True)
 logging.basicConfig(level=logging.INFO,format="%(asctime)s | %(levelname)s | %(message)s")
 
@@ -159,8 +162,16 @@ def analyze(symbol,candles):
     award(vr>=1.2,10,"volume confirmation"); award((p-x.ema20)/p<=.06,5,"not extended")
     entry_low=min(p,max(sup+.25*atr,p-.5*atr)); stop=min(sup-.25*atr,p-1.4*atr)
     if stop<=0 or stop>=entry_low:stop=p-1.5*atr
-    risk=p-stop; t1=p+2*risk; t2=p+3*risk
-    return {"symbol":symbol,"date":str(x.date.date()),"close":round(p,2),"technical_score":min(score,100),
+    setup=score_setups(price=p,ema20=float(x.ema20),ema50=float(x.ema50),ema200=float(x.ema200),
+                         weekly_trend=wt,rsi=rsi,macd=float(x.macd),macd_signal=float(x.macd_signal),
+                         volume_ratio=vr,support=sup,resistance=float(x.resistance),atr=atr)
+    score=setup["technical_score"]
+    entry_low=setup["entry_low"] if setup["entry_low"] is not None else p
+    entry_high=setup["entry_high"] if setup["entry_high"] is not None else p
+    stop=setup["stop_loss"] if setup["stop_loss"] is not None else p-1.5*atr
+    risk=p-stop; t1=setup["target_1"] if setup["target_1"] is not None else p+2*risk
+    t2=setup["target_2"] if setup["target_2"] is not None else p+3*risk
+    return {"symbol":symbol,"date":str(x.date.date()),"close":round(p,2),"technical_score":min(score,100),\n            "setup_type":setup["setup_type"],"reversal_score":setup["reversal_score"],"breakout_score":setup["breakout_score"],
             "weekly_trend":wt,"rsi":round(rsi,1),"volume_ratio":round(vr,2),"support20":round(sup,2),
             "entry_low":round(entry_low,2),"entry_high":round(p,2),"stop_loss":round(stop,2),
             "target_1":round(t1,2),"target_2":round(t2,2),"target_1_return_pct":round((t1/p-1)*100,2),
@@ -239,9 +250,9 @@ def main():
             row["research_status"]="Fundamental/news researched" if extra else "Technical candidate; not in research pool or research filters not met"
             row["buy_status"]="BUY WATCHLIST - verify live price and entry"
             qualified.append(row)
-        qualified.sort(key=lambda x:(x.get("combined_score",0),x.get("technical_score",0)),reverse=True)
+        qualified.sort(key=lambda x:(x.get("combined_score") or 0,x.get("technical_score",0)),reverse=True)
         columns=["rank","buy_status","research_status","symbol","name","date","close","entry_low","entry_high","stop_loss","target_1","target_2",
-                 "target_1_return_pct","target_2_return_pct","risk_pct","combined_score","technical_score","fundamental_score",
+                 "target_1_return_pct","target_2_return_pct","risk_pct","combined_score","technical_score","setup_type","reversal_score","breakout_score","fundamental_score",
                  "fundamental_coverage","news_score","news_sentiment","news_count_7d","news_headlines","news_links","ROCE_pct",
                  "ROE_pct","Revenue_growth_pct","Net_profit_growth_pct","PE","Sector_PE","Operating_cash_flow_crore",
                  "Liabilities_to_assets","weekly_trend","rsi","volume_ratio","support20","turnover_crore","technical_reasons"]
