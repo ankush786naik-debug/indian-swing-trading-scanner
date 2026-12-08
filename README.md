@@ -19,9 +19,9 @@ Read-only Indian NSE equity research bot. Telegram alerts only; it never places 
 Never commit tokens. .env.example is a template only.
 
 ## Schedule and limitations
-GitHub Actions schedules one scan at 9:15 AM IST, Monday–Friday (03:45 UTC). Scheduled workflows are best-effort and can be delayed or skipped; this is not a guaranteed real-time feed. The scanner checks IST market hours before API calls. The Upstox account must permit quotes, historical daily candles, intraday candles and fundamentals.
+GitHub Actions schedules one post-close scan at 3:35 PM IST, Monday–Friday (10:05 UTC). This timing gives the final 5-minute candle time to close and prepares setups for the next trading session. Scheduled workflows are best-effort and can be delayed or skipped; this is not a guaranteed real-time feed. The scanner permits runs during the NSE session and shortly after close (up to 4:00 PM IST) to tolerate Actions scheduling delays. The Upstox account must permit quotes, historical daily candles, intraday candles and fundamentals.
 
-The 9:15 AM run is a market-open scan. A BUY NOW alert is emitted only after a completed 5-minute candle confirms the breakout; if the API has not yet supplied enough closed intraday candles, a no-signal result is expected. It is not an instruction to buy blindly at any price. Verify live price, spread, liquidity and market status. Alerts are research signals, not investment advice or execution instructions.
+The scanner uses completed 5-minute candles for breakout confirmation and completed daily candles for trend/ATR context; today's daily candle is deliberately excluded to avoid partial-candle distortions. A no-signal result is valid and no picks are forced. Verify live price, spread, liquidity and market status before acting. Alerts are research signals, not investment advice or execution instructions.
 
 ## Outputs
 - Telegram message with current quote, stop and T1/T2/T3
