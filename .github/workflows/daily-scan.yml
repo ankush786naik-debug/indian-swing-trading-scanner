@@ -2,9 +2,9 @@ name: NSE BUY NOW Swing Scanner
 
 on:
   schedule:
-    # One morning scan at 9:15 AM IST on weekdays (03:45 UTC).
-    # This allows the opening 5-minute candles to close before confirmation.
-    - cron: '45 3 * * 1-5'
+    # One post-close scan at 3:35 PM IST on weekdays (10:05 UTC).
+    # This gives the final 5-minute candle time to close.
+    - cron: '5 10 * * 1-5'
   workflow_dispatch:
 
 permissions:
@@ -37,7 +37,7 @@ jobs:
         run: |
           python -m compileall -q .
           python -m unittest discover -s tests -v
-      - name: Run morning BUY NOW scanner
+      - name: Run post-close BUY NOW scanner
         env:
           UPSTOX_ANALYTICS_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN }}
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
@@ -48,11 +48,11 @@ jobs:
           MIN_DAILY_TURNOVER_CRORE: '3'
           MIN_BUY_SCORE: '82'
         run: python scanner.py
-      - name: Upload morning scan report
+      - name: Upload post-close scan report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nse-morning-buy-now-${{ github.run_id }}
+          name: nse-post-close-buy-now-${{ github.run_id }}
           path: |
             data/strong_buy_now.csv
             data/scan_diagnostics.json
