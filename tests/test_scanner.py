@@ -1,6 +1,6 @@
 import unittest
 
-from scanner import fundamentals_score, daily_context, frame
+from scanner import fundamentals_score, daily_context, frame, intraday_signal
 
 
 class ScannerTests(unittest.TestCase):
@@ -18,6 +18,20 @@ class ScannerTests(unittest.TestCase):
 
     def test_daily_context_needs_sufficient_history(self):
         self.assertIsNone(daily_context(frame([])))
+
+    def test_support_reversal_signal_uses_five_bar_breakout(self):
+        from datetime import datetime, timedelta
+        now = datetime.now().replace(second=0, microsecond=0) - timedelta(hours=2)
+        rows = []
+        for i in range(30):
+            rows.append({"date": (now + timedelta(minutes=5*i)).isoformat(), "open":100, "high":100.5, "low":99.5, "close":100, "volume":1000})
+        rows[-1].update({"open":100, "high":102.5, "low":99.8, "close":102, "volume":1800})
+        ctx = {"support_20d":100, "atr":2, "resistance_20d":104, "daily_trend":"BEARISH", "weekly_trend":"BEARISH", "rsi_daily":42, "correction_pct":-15}
+        signal = intraday_signal(rows, ctx, 102)
+        self.assertIsNotNone(signal)
+        self.assertIn("SUPPORT REVERSAL", signal["signal_type"])
+        self.assertGreater(signal["target_1"], signal["entry_price"])
+        self.assertLess(signal["stop_loss"], signal["entry_price"])
 
     def test_frame_normalizes_candle_rows(self):
         rows = [{
