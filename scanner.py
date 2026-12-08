@@ -138,6 +138,52 @@ def intraday_signal(rows,ctx,ltp):
       "correction_pct":ctx["correction_pct"],"rsi_daily":round(ctx["rsi_daily"],1),"weekly_trend":ctx["weekly_trend"],
       "daily_trend":ctx["daily_trend"],"reason":"Closed 5-minute candle broke prior 20-bar high with volume confirmation"}
 
+
+def diagnose_intraday(rows,ctx,ltp):
+    """Explain the existing strict BUY gate without changing its thresholds."""
+    d=frame(rows)
+    out={"intraday_rows_received":len(d),"intraday_rows_used":0,"status":"REJECTED","rejection_reasons":[]}
+    if not ctx:
+        out["rejection_reasons"].append("insufficient completed daily history (need at least 60 candles)")
+        return out
+    if len(d)<30:
+        out["rejection_reasons"].append("insufficient 5-minute candle history (need at least 30 rows)")
+        return out
+    now=datetime.now(IST).replace(tzinfo=None)
+    if not d.empty and (now-d.iloc[-1].date).total_seconds()<300:
+        d=d.iloc[:-1]
+        out["latest_5m_candle_removed_as_incomplete"]=True
+    out["intraday_rows_used"]=len(d)
+    if len(d)<25:
+        out["rejection_reasons"].append("fewer than 25 completed 5-minute candles after removing incomplete candle")
+        return out
+    d["vol_avg"]=d.volume.shift(1).rolling(20).mean()
+    d["prior_high"]=d.high.shift(1).rolling(20).max()
+    d["ema9"]=d.close.ewm(span=9,adjust=False).mean()
+    d["ema20"]=d.close.ewm(span=20,adjust=False).mean()
+    x=d.iloc[-1]
+    if pd.isna(x.vol_avg) or x.vol_avg<=0 or pd.isna(x.prior_high):
+        out["rejection_reasons"].append("volume average or prior 20-bar high unavailable")
+        return out
+    vr=float(x.volume/x.vol_avg); close=float(x.close); ltp=num(ltp)
+    out.update({"last_completed_5m_close":round(close,2),"ltp":ltp,
+      "prior_20_bar_high":round(float(x.prior_high),2),"ema9_5m":round(float(x.ema9),2),
+      "ema20_5m":round(float(x.ema20),2),"volume_ratio_5m":round(vr,2),
+      "daily_rsi":round(ctx["rsi_daily"],1),"daily_trend":ctx["daily_trend"],
+      "weekly_trend":ctx["weekly_trend"],"correction_pct":ctx["correction_pct"]})
+    checks={
+      "20-bar breakout":close>float(x.prior_high),
+      "5m EMA alignment":close>float(x.ema9)>float(x.ema20),
+      "5m volume >= 1.5x":vr>=1.5,
+      "valid live price":ltp is not None and ltp>0,
+      "not extended > 0.35 daily ATR":ltp is not None and ltp>0 and (ltp-close)/max(ctx["atr"],.01)<=.35,
+      "weekly trend/correction filter":ctx["weekly_trend"]!="BEARISH" or -20<=ctx["correction_pct"]<=-8
+    }
+    out["checks"]=checks
+    out["rejection_reasons"]=[name+" failed" for name,passed in checks.items() if not passed]
+    out["status"]="TECHNICAL_PASS" if all(checks.values()) else "REJECTED"
+    return out
+
 def main():
     now=datetime.now(IST)
     if now.weekday()>=5 or not (now.hour>9 or (now.hour==9 and now.minute>=15)) or now.hour>16 or (now.hour==16 and now.minute>0):
@@ -162,18 +208,31 @@ def main():
             if abs(change)>=.6 or turnover>=15: active.append({**stock,"ltp":ltp,"turnover_crore":turnover,"change_pct":change})
         active.sort(key=lambda x:(abs(x["change_pct"]),x["turnover_crore"]),reverse=True)
         pool=active[:MAX_CANDIDATES]; logging.info("Universe=%d liquid active candidates=%d",len(universe),len(pool))
-        signals=[]
+        signals=[]; candidate_diagnostics=[]; watchlist=[]
         for s in pool:
             try:
                 daily=frame(client.daily_candles(s["instrument_key"],(now.date()-timedelta(days=420)).isoformat(),now.date().isoformat()))
                 # Use completed daily candles only; never let today's partial candle distort trend/ATR.
                 if not daily.empty: daily=daily[daily["date"].dt.date < now.date()].reset_index(drop=True)
                 ctx=daily_context(daily)
-                if not ctx:continue
-                intraday=client.intraday_candles(s["instrument_key"],"minutes","5")
-                sig=intraday_signal(intraday,ctx,s["ltp"])
-                if sig: signals.append({**s,**ctx,**sig})
-            except Exception as e: logging.warning("%s candle analysis failed: %s",s["symbol"],str(e)[:160])
+                intraday=client.intraday_candles(s["instrument_key"],"minutes","5") if ctx else []
+                diag=diagnose_intraday(intraday,ctx,s["ltp"])
+                diag.update({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"turnover_crore":round(s["turnover_crore"],2),
+                  "daily_candles_completed":len(daily),"daily_history_status":"OK" if ctx else "INSUFFICIENT"})
+                candidate_diagnostics.append(diag)
+                if diag["status"]=="TECHNICAL_PASS":
+                    sig=intraday_signal(intraday,ctx,s["ltp"])
+                    if sig:
+                        signals.append({**s,**ctx,**sig})
+                        watchlist.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"TECHNICAL_SETUP_PENDING_FUNDAMENTALS",
+                          "signal_score":sig["signal_score"],"reason":"Technical gate passed; fundamental and combined-score checks pending"})
+                elif ctx and ctx["daily_trend"]=="BULLISH" and ctx["rsi_daily"]>=40:
+                    watchlist.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"WATCH_ONLY",
+                      "signal_score":"","reason":"; ".join(diag["rejection_reasons"]) or "Technical setup not confirmed"})
+            except Exception as e:
+                logging.warning("%s candle analysis failed: %s",s["symbol"],str(e)[:160])
+                candidate_diagnostics.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"DATA_ERROR",
+                  "rejection_reasons":["candle analysis/API error: "+str(e)[:180]]})
         signals.sort(key=lambda x:(x["signal_score"],x["turnover_crore"]),reverse=True)
         final=[]
         for s in signals[:MAX_BUYS*2]:
@@ -211,9 +270,16 @@ def main():
         if not message_sent: logging.error("Telegram text alert was not delivered; check bot token/chat ID and bot permissions.")
         document_sent=send_telegram_document(path,"Top qualified BUY NOW signals with calculated T1/T2/T3.") if final else False
         if final and not document_sent: logging.error("Telegram CSV attachment was not delivered.")
-        with open(os.path.join(OUT,"scan_diagnostics.json"),"w") as f:
+        pd.DataFrame(watchlist,columns=["symbol","name","ltp","status","signal_score","reason"]).to_csv(
+            os.path.join(OUT,"watchlist.csv"),index=False,encoding="utf-8-sig")
+        rejection_counts={}
+        for item in candidate_diagnostics:
+            for reason in item.get("rejection_reasons",[]):
+                rejection_counts[reason]=rejection_counts.get(reason,0)+1
+        with open(os.path.join(OUT,"scan_diagnostics.json"),"w",encoding="utf-8") as f:
             json.dump({"timestamp_ist":now.isoformat(),"universe":len(universe),"liquid_candidates":len(pool),
-              "technical_signals":len(signals),"final_buy_now":len(final),
+              "technical_signals":len(signals),"final_buy_now":len(final),"watchlist_count":len(watchlist),
+              "rejection_reason_counts":rejection_counts,"candidates":candidate_diagnostics,
               "telegram_message_sent":message_sent,"telegram_csv_sent":document_sent},f,indent=2)
     finally: client.close()
 
