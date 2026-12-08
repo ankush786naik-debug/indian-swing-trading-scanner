@@ -8,7 +8,7 @@ from upstox_client import UpstoxClient
 from telegram_alerts import send_telegram_message, send_telegram_document
 
 IST=ZoneInfo("Asia/Kolkata"); OUT="data"; CACHE=".cache/fundamentals.json"
-MAX_CANDIDATES=int(os.getenv("MAX_INTRADAY_CANDIDATES","35")); MAX_BUYS=int(os.getenv("MAX_BUY_SIGNALS","10"))
+MAX_CANDIDATES=int(os.getenv("MAX_INTRADAY_CANDIDATES","0")); MAX_BUYS=int(os.getenv("MAX_BUY_SIGNALS","10"))
 MIN_TURNOVER=float(os.getenv("MIN_DAILY_TURNOVER_CRORE","3")); MIN_SCORE=float(os.getenv("MIN_BUY_SCORE","82"))
 os.makedirs(OUT,exist_ok=True); os.makedirs(".cache",exist_ok=True)
 logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(message)s")
@@ -215,7 +215,7 @@ def _run_scan():
             change=(ltp/prev-1)*100
             if abs(change)>=.6 or turnover>=15: active.append({**stock,"ltp":ltp,"turnover_crore":turnover,"change_pct":change})
         active.sort(key=lambda x:(abs(x["change_pct"]),x["turnover_crore"]),reverse=True)
-        pool=active[:MAX_CANDIDATES]; logging.info("Universe=%d liquid active candidates=%d",len(universe),len(pool))
+        pool=active if MAX_CANDIDATES<=0 else active[:MAX_CANDIDATES]; logging.info("Universe=%d liquid active candidates=%d (candidate cap=%s)",len(universe),len(pool),"NONE" if MAX_CANDIDATES<=0 else MAX_CANDIDATES)
         signals=[]; candidate_diagnostics=[]; watchlist=[]
         for s in pool:
             try:
