@@ -140,7 +140,7 @@ def intraday_signal(rows,ctx,ltp):
 
 def main():
     now=datetime.now(IST)
-    if now.weekday()>=5 or not (now.hour>9 or (now.hour==9 and now.minute>=15)) or now.hour>16:
+    if now.weekday()>=5 or not (now.hour>9 or (now.hour==9 and now.minute>=15)) or now.hour>16 or (now.hour==16 and now.minute>0):
         logging.info("Outside NSE scan window (09:15–16:00 IST)"); return
     client=UpstoxClient()
     try:
