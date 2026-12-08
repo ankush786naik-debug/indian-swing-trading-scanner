@@ -184,10 +184,18 @@ def diagnose_intraday(rows,ctx,ltp):
     out["status"]="TECHNICAL_PASS" if all(checks.values()) else "REJECTED"
     return out
 
-def main():
+def _run_scan():
     now=datetime.now(IST)
-    if now.weekday()>=5 or not (now.hour>9 or (now.hour==9 and now.minute>=15)) or now.hour>16 or (now.hour==16 and now.minute>0):
-        logging.info("Outside NSE scan window (09:15–16:00 IST)"); return
+    # GitHub-hosted runners can start well after the scheduled cron time.
+    # Permit post-close runs through 23:00 IST so a delayed 15:35 scan still executes.
+    if now.weekday()>=5 or not (now.hour>9 or (now.hour==9 and now.minute>=15)) or now.hour>=23:
+        logging.info("Outside NSE scan window (09:15–23:00 IST, weekdays)"); return
+    # Create baseline reports immediately so artifacts exist even if an API call fails.
+    pd.DataFrame().to_csv(os.path.join(OUT,"strong_buy_now.csv"),index=False)
+    pd.DataFrame(columns=["symbol","name","ltp","status","signal_score","reason"]).to_csv(
+        os.path.join(OUT,"watchlist.csv"),index=False,encoding="utf-8-sig")
+    with open(os.path.join(OUT,"scan_diagnostics.json"),"w",encoding="utf-8") as f:
+        json.dump({"timestamp_ist":now.isoformat(),"status":"RUNNING","note":"Scan started; final diagnostics will replace this file."},f,indent=2)
     client=UpstoxClient()
     try:
         try:
@@ -282,5 +290,27 @@ def main():
               "rejection_reason_counts":rejection_counts,"candidates":candidate_diagnostics,
               "telegram_message_sent":message_sent,"telegram_csv_sent":document_sent},f,indent=2)
     finally: client.close()
+
+def main():
+    try:
+        _run_scan()
+    except Exception as e:
+        logging.exception("Scanner failed")
+        now=datetime.now(IST)
+        error=str(e)[:500]
+        try:
+            with open(os.path.join(OUT,"scan_diagnostics.json"),"w",encoding="utf-8") as f:
+                json.dump({"timestamp_ist":now.isoformat(),"status":"ERROR","error":error},f,indent=2)
+        except Exception:
+            logging.exception("Could not write failure diagnostics")
+        try:
+            sent=send_telegram_message(
+                f"⚠️ NSE SWING SCANNER FAILED | {now:%d %b %Y %H:%M IST}\n"
+                f"Error: {error}\nPlease check the GitHub Actions run. No BUY recommendation was generated."
+            )
+            logging.info("Telegram failure notification delivered=%s",sent)
+        except Exception:
+            logging.exception("Telegram failure notification failed")
+        raise
 
 if __name__=="__main__": main()
