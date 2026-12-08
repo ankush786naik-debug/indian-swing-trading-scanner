@@ -2,7 +2,7 @@
 import json, logging, math, os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-import pandas as pd
+import pandas as pd\nimport numpy as np
 from upstox_client import UpstoxClient
 from telegram_alerts import send_telegram_message, send_telegram_document
 
@@ -92,7 +92,7 @@ def daily_context(d):
     e200=c.ewm(span=200,adjust=False).mean() if len(d)>=200 else c.ewm(span=100,adjust=False).mean()
     delta=c.diff(); gain=delta.clip(lower=0).ewm(alpha=1/14,adjust=False).mean()
     loss=-delta.clip(upper=0).ewm(alpha=1/14,adjust=False).mean()
-    rsi=(100-100/(1+gain/loss.replace(0,pd.NA))).fillna(50)
+    rsi=(100-100/(1+gain/loss.replace(0,np.nan))).fillna(50)
     tr=pd.concat([h-l,(h-c.shift()).abs(),(l-c.shift()).abs()],axis=1).max(axis=1)
     atr=tr.ewm(alpha=1/14,adjust=False).mean()
     w=d.set_index("date").close.resample("W-FRI").last().dropna(); w20=w.ewm(span=20,adjust=False).mean()
@@ -110,7 +110,7 @@ def intraday_signal(rows,ctx,ltp):
     if (now-d.iloc[-1].date).total_seconds()<300:d=d.iloc[:-1]
     if len(d)<25:return None
     d["vol_avg"]=d.volume.shift(1).rolling(20).mean()
-    d["prior_high"]=d.high.shift(1).rolling(20).max()
+    d["prior_high"]=d.high.shift(1).rolling(20).max()\n    d["prior_high6"]=d.high.shift(1).rolling(6).max()
     d["ema9"]=d.close.ewm(span=9,adjust=False).mean(); d["ema20"]=d.close.ewm(span=20,adjust=False).mean()
     x=d.iloc[-1]
     if pd.isna(x.vol_avg) or x.vol_avg<=0 or pd.isna(x.prior_high):return None
@@ -128,13 +128,13 @@ def intraday_signal(rows,ctx,ltp):
     t3=entry+max(3.5*risk,min(max(resistance+1.5*atr-entry,0),4*risk))
     score=45+(15 if ctx["daily_trend"]=="BULLISH" else 0)+(10 if ctx["weekly_trend"]=="BULLISH" else 0)
     score+=(10 if 40<=ctx["rsi_daily"]<=68 else 0)+(10 if vr>=2 else 5)+(10 if -20<=ctx["correction_pct"]<=-8 else 0)
-    return {"signal_type":"CONFIRMED BREAKOUT BUY NOW","entry_price":round(entry,2),"stop_loss":round(stop,2),
+    return {"signal_type":"CONFIRMED SUPPORT REVERSAL BUY NOW" if reversal else "CONFIRMED BREAKOUT BUY NOW","entry_price":round(entry,2),"stop_loss":round(stop,2),
       "target_1":round(t1,2),"target_2":round(t2,2),"target_3":round(t3,2),
       "target_1_pct":round((t1/entry-1)*100,2),"target_2_pct":round((t2/entry-1)*100,2),
       "target_3_pct":round((t3/entry-1)*100,2),"risk_pct":round((entry-stop)/entry*100,2),
       "volume_ratio_5m":round(vr,2),"breakout_level":round(float(x.prior_high),2),"signal_score":min(score,100),
       "correction_pct":ctx["correction_pct"],"rsi_daily":round(ctx["rsi_daily"],1),"weekly_trend":ctx["weekly_trend"],
-      "daily_trend":ctx["daily_trend"],"reason":"Closed 5-minute candle broke prior 20-bar high with volume confirmation"}
+      "daily_trend":ctx["daily_trend"],"reason":"Closed 5-minute reversal candle confirmed near support with volume" if reversal else "Closed 5-minute candle broke prior 20-bar high with volume confirmation"}
 
 def main():
     now=datetime.now(IST)
@@ -186,14 +186,14 @@ def main():
             if combined>=MIN_SCORE: final.append({**s,**f,"combined_score":round(combined,1)})
         final.sort(key=lambda x:x["combined_score"],reverse=True); final=final[:MAX_BUYS]
         with open(CACHE,"w",encoding="utf-8") as f: json.dump(cache,f,ensure_ascii=False)
-        cols=["rank","action","symbol","name","date","signal_type","entry_price","stop_loss","target_1","target_2","target_3",
+        cols=["rank","action","symbol","name","date","scan_time_ist","signal_type","entry_price","stop_loss","target_1","target_2","target_3",
           "target_1_pct","target_2_pct","target_3_pct","risk_pct","combined_score","signal_score","fundamental_score","fundamental_coverage",
           "correction_pct","swing_high_60d","support_20d","resistance_20d","rsi_daily","volume_ratio_5m","breakout_level","daily_trend",
           "weekly_trend","turnover_crore","ROCE_pct","ROE_pct","Revenue_growth_pct","Net_profit_growth_pct","PE","Sector_PE",
           "Operating_cash_flow","Liabilities_to_assets","reason"]
         rows=[]
         for i,s in enumerate(final,1):
-            row={k:s.get(k) for k in cols if k not in ("rank","action")}; row.update(rank=i,action="BUY NOW"); rows.append(row)
+            row={k:s.get(k) for k in cols if k not in ("rank","action")}; row.update(rank=i,action="BUY NOW",date=now.date().isoformat(),scan_time_ist=now.isoformat()); rows.append(row)
         path=os.path.join(OUT,"strong_buy_now.csv"); pd.DataFrame(rows,columns=cols).to_csv(path,index=False,encoding="utf-8-sig")
         msg=f"🇮🇳 NSE SWING SCANNER | {now:%d %b %Y %H:%M IST}\nUniverse: {len(universe)} | Liquid candidates: {len(pool)} | Qualified BUY NOW: {len(final)}"
         if final:
