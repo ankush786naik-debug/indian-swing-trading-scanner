@@ -2,7 +2,8 @@
 import json, logging, math, os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-import pandas as pd\nimport numpy as np
+import pandas as pd
+import numpy as np
 from upstox_client import UpstoxClient
 from telegram_alerts import send_telegram_message, send_telegram_document
 
@@ -110,7 +111,8 @@ def intraday_signal(rows,ctx,ltp):
     if (now-d.iloc[-1].date).total_seconds()<300:d=d.iloc[:-1]
     if len(d)<25:return None
     d["vol_avg"]=d.volume.shift(1).rolling(20).mean()
-    d["prior_high"]=d.high.shift(1).rolling(20).max()\n    d["prior_high6"]=d.high.shift(1).rolling(6).max()
+    d["prior_high"]=d.high.shift(1).rolling(20).max()
+    d["prior_high6"]=d.high.shift(1).rolling(6).max()
     d["ema9"]=d.close.ewm(span=9,adjust=False).mean(); d["ema20"]=d.close.ewm(span=20,adjust=False).mean()
     x=d.iloc[-1]
     if pd.isna(x.vol_avg) or x.vol_avg<=0 or pd.isna(x.prior_high):return None
