@@ -1,36 +1,33 @@
-# Indian NSE Swing Research Scanner
+# NSE High-Conviction Swing BUY NOW Scanner
 
-Daily, read-only stock research scanner using **Upstox** market data, company fundamentals and instrument news. It does not place orders and does not promise profits.
+Read-only Indian NSE equity research bot. Telegram alerts only; it never places orders and does not guarantee returns.
 
-## What it does
-1. Downloads Upstox's daily NSE instrument master and dynamically includes all NSE_EQ / EQ stocks available in the master. No static Nifty 500 or 1,000-symbol list and no stock-price boundary.
-2. Uses batched Upstox full-market quotes for every NSE_EQ stock. It includes all symbols with a valid positive last price and traded volume in the historical scan; the ₹3 crore turnover threshold is applied to final recommendations.
-3. Fetches daily candles for every NSE_EQ stock with a valid positive quote and traded volume. A rolling request throttle stays below Upstox's published API limits; a full scan can take roughly 2.5–3 hours.
-4. Ranks technical swing setups (trend, pullback/support, RSI, MACD, volume, risk and reward).
-5. Researches the leading 25 technical candidates with Upstox company ratios, income statement, cash flow, balance sheet and Upstox news from the previous 7 days.
-6. Sends **every stock that passes the qualification filters** (no top-5 output cap) to Telegram and saves:
-   - `data/all_swing_stocks.csv` (latest)
-   - `data/all_swing_stocks_YYYY-MM-DD.csv` (dated copy)
-
-The current research stage evaluates the top `MAX_FUNDAMENTAL_CANDIDATES` technical candidates (default 25); the CSV includes all qualified stocks within that researched pool. Increase that Actions variable to research more candidates. This is separate from the removed top-5 CSV limit.
-
-If fewer than five stocks meet the minimum score, the CSV contains only those qualified stocks; if none qualify, it contains headers and no stock rows. No forced picks.
+## Strategy
+- Swing holding horizon: approximately 2–15 trading sessions.
+- Scans NSE cash equities using Upstox quotes, daily history and intraday 5-minute candles.
+- A correction alone is never a buy trigger. BUY NOW requires a completed 5-minute candle breakout above the prior 20-bar high with volume confirmation.
+- Daily/weekly trend context, liquidity, risk limits and fundamental coverage are required.
+- Sends up to 10 qualified candidates; fewer or zero are valid outcomes.
+- T1/T2/T3 are calculated per stock from risk multiples and nearby daily resistance, not fixed percentage targets.
+- Never places orders.
 
 ## GitHub Actions secrets
-Add these in **Settings → Secrets and variables → Actions**:
-- `UPSTOX_ANALYTICS_TOKEN` — Upstox Analytics Token. It is read-only and intended for market-data access. Add it separately to this repository even if it exists in another repo.
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_CHAT_ID`
+- UPSTOX_ANALYTICS_TOKEN (preferred read-only Analytics token; or UPSTOX_ACCESS_TOKEN if supported)
+- TELEGRAM_BOT_TOKEN
+- TELEGRAM_CHAT_ID
 
-Use the Analytics Token rather than a standard access token if available; standard OAuth access tokens expire daily. Never commit tokens into files.
+Never commit tokens. .env.example is a template only.
 
-## Schedule
-Weekdays at 4:15 PM IST, after the NSE cash session. Since the full active-universe candle scan is rate-limited, Telegram delivery may be around 6:45–7:00 PM IST. Manual trigger is available under Actions → Daily NSE Top-5 Swing Research → Run workflow.
+## Schedule and limitations
+GitHub Actions attempts a scan every five minutes during weekday UTC hours overlapping the NSE session. Scheduled workflows are best-effort and can be delayed or skipped; this is not a guaranteed real-time feed. The scanner checks IST market hours before API calls. The Upstox account must permit quotes, historical daily candles, intraday candles and fundamentals.
 
-## Research scoring
-Combined score: 45% technical setup, 40% fundamentals, 15% recent news. A positive keyword-classified news catalyst is required; negative news disqualifies a candidate. Fundamentals include ROCE, ROE, revenue/profit growth, operating cash flow, valuation relative to sector and liabilities/assets when the API provides sufficient data. News comes from Upstox's instrument news endpoint (articles from the previous 7 days).
+A BUY NOW alert is emitted only after a completed 5-minute candle confirms the breakout. It is not an instruction to buy blindly at any price. Verify live price, spread, liquidity and market status. Alerts are research signals, not investment advice or execution instructions.
 
-## Important limits and validation
-Upstox full-market quotes support batches up to 500 instruments; news supports up to 30 instrument keys per request. Standard API rate limits are 500 requests/minute and 2,000 per 30 minutes. The scanner fetches all NSE equity quotes in batches, then requests daily candles for every active NSE_EQ stock (valid quote and positive volume). A conservative sliding-window throttle targets 450 requests/minute and 1,850 per 30 minutes, so a full scan of several thousand symbols can take about 2.5–3 hours. Final picks still require at least ₹3 crore daily turnover, adequate fundamentals/news coverage, technical score and risk filters.
+## Outputs
+- Telegram message with current quote, stop and T1/T2/T3
+- data/strong_buy_now.csv
+- data/scan_diagnostics.json
+- Fundamentals cached by ISIN for seven days in the Actions cache
 
-The first live run is required to validate your token's access to quotes, candles, fundamentals and news and the actual response fields. Missing fundamentals/news are not treated as positive. Review the CSV and verify live price before entry; stops/targets are modelled levels, not guarantees.
+## Validation
+Run Actions → NSE BUY NOW Swing Scanner → Run workflow. The first live run must validate API access and response schemas. Review diagnostics and alert output before relying on it. Stops and targets are estimates; gaps and slippage can exceed modelled risk.
