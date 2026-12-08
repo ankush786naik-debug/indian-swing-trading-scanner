@@ -4,11 +4,14 @@ Read-only Indian NSE equity research bot. Telegram alerts only; it never places 
 
 ## Strategy
 - Swing holding horizon: approximately 2–15 trading sessions.
-- Scans NSE cash equities using Upstox quotes, daily history and intraday 5-minute candles.
-- A correction alone is never a buy trigger. BUY NOW requires a completed 5-minute candle breakout above the prior 20-bar high with volume confirmation.
-- Daily/weekly trend context, liquidity, risk limits and fundamental coverage are required.
+- Scans NSE cash equities across large-, mid- and small-cap stocks with no share-price band.
+- Does not filter by whether the price is up or down; seeks quality/liquid stocks falling into or below support.
+- BUY NOW setups: SUPPORT REVERSAL (bullish turn near 20-day support) and SUPPORT RECLAIM (price regains support after an undercut).
+- Trigger: completed bullish 5-minute candle closes above the previous 5 completed candle highs with at least 1.3x recent average volume.
+- Daily/weekly trend contributes to scoring but a bearish trend does not automatically block a confirmed support reversal.
+- Minimum 60 completed daily candles, 30 intraday candles received, fundamental coverage 30%+, fundamental score 50+, estimated risk no more than 5%, combined score 60+.
 - Sends up to 10 qualified candidates; fewer or zero are valid outcomes.
-- T1/T2/T3 are calculated per stock from risk multiples and nearby daily resistance, not fixed percentage targets.
+- T1/T2/T3 are calculated from risk multiples and nearby daily resistance.
 - Never places orders.
 
 ## GitHub Actions secrets
@@ -21,7 +24,7 @@ Never commit tokens. .env.example is a template only.
 ## Schedule and limitations
 GitHub Actions schedules one post-close scan at 3:35 PM IST, Monday–Friday (10:05 UTC). This timing gives the final 5-minute candle time to close and prepares setups for the next trading session. Scheduled workflows are best-effort and can be delayed or skipped; this is not a guaranteed real-time feed. The scanner permits runs during the NSE session and shortly after close (up to 4:00 PM IST) to tolerate Actions scheduling delays. The Upstox account must permit quotes, historical daily candles, intraday candles and fundamentals.
 
-The scanner uses completed 5-minute candles for breakout confirmation and completed daily candles for trend/ATR context; today's daily candle is deliberately excluded to avoid partial-candle distortions. A no-signal result is valid and no picks are forced. Verify live price, spread, liquidity and market status before acting. Alerts are research signals, not investment advice or execution instructions.
+The scanner uses completed 5-minute candles for breakout confirmation and completed daily candles for trend/ATR context; today's daily candle is deliberately excluded to avoid partial-candle distortions. A no-signal result is valid and no picks are forced. Liquidity threshold is ₹3 crore daily turnover; the scan does not filter on daily price direction. Verify live price, spread, liquidity and market status before acting. Alerts are research signals, not investment advice or execution instructions.
 
 ## Outputs
 - Telegram message with current quote, stop and T1/T2/T3
