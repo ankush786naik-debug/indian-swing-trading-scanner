@@ -163,7 +163,9 @@ def main():
         signals=[]
         for s in pool:
             try:
-                daily=frame(client.daily_candles(s["instrument_key"],(date.today()-timedelta(days=420)).isoformat(),date.today().isoformat()))
+                daily=frame(client.daily_candles(s["instrument_key"],(now.date()-timedelta(days=420)).isoformat(),now.date().isoformat()))
+                # Use completed daily candles only; never let today's partial candle distort trend/ATR.
+                if not daily.empty: daily=daily[daily["date"].dt.date < now.date()].reset_index(drop=True)
                 ctx=daily_context(daily)
                 if not ctx:continue
                 intraday=client.intraday_candles(s["instrument_key"],"minutes","5")
@@ -203,11 +205,14 @@ def main():
                 msg+=f"\nCorrection {s['correction_pct']:.1f}% | 5m volume {s['volume_ratio_5m']:.2f}x | Risk {s['risk_pct']:.2f}%"
         else: msg+="\n\n⚪ NO STRONG BUY NOW SETUP. No forced picks."
         msg+="\n\nResearch alert only. No orders are placed. Check live price/liquidity before acting."
-        send_telegram_message(msg)
-        if final: send_telegram_document(path,"Top qualified BUY NOW signals with calculated T1/T2/T3.")
+        message_sent=send_telegram_message(msg)
+        if not message_sent: logging.error("Telegram text alert was not delivered; check bot token/chat ID and bot permissions.")
+        document_sent=send_telegram_document(path,"Top qualified BUY NOW signals with calculated T1/T2/T3.") if final else False
+        if final and not document_sent: logging.error("Telegram CSV attachment was not delivered.")
         with open(os.path.join(OUT,"scan_diagnostics.json"),"w") as f:
             json.dump({"timestamp_ist":now.isoformat(),"universe":len(universe),"liquid_candidates":len(pool),
-              "technical_signals":len(signals),"final_buy_now":len(final)},f,indent=2)
+              "technical_signals":len(signals),"final_buy_now":len(final),
+              "telegram_message_sent":message_sent,"telegram_csv_sent":document_sent},f,indent=2)
     finally: client.close()
 
 if __name__=="__main__": main()
