@@ -57,5 +57,5 @@ jobs:
             data/strong_buy_now.csv
             data/scan_diagnostics.json
             data/watchlist.csv
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
