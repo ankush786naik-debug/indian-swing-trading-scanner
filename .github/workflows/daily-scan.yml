@@ -6,6 +6,11 @@ on:
     # This gives the final 5-minute candle time to close.
     - cron: '5 10 * * 1-5'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scanner.py'
+      - '.github/workflows/daily-scan.yml'
 
 permissions:
   contents: read
@@ -56,5 +61,6 @@ jobs:
           path: |
             data/strong_buy_now.csv
             data/scan_diagnostics.json
+            data/watchlist.csv
           if-no-files-found: warn
           retention-days: 30
