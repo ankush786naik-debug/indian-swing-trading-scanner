@@ -105,84 +105,68 @@ def daily_context(d):
       "weekly_trend":"BULLISH" if w.iloc[-1]>=w20.iloc[-1] else "BEARISH"}
 
 def intraday_signal(rows,ctx,ltp):
+    """Buy after a liquid stock confirms a support-area reversal."""
     d=frame(rows)
     if len(d)<30 or not ctx:return None
     now=datetime.now(IST).replace(tzinfo=None)
     if (now-d.iloc[-1].date).total_seconds()<300:d=d.iloc[:-1]
     if len(d)<25:return None
     d["vol_avg"]=d.volume.shift(1).rolling(20).mean()
-    d["prior_high"]=d.high.shift(1).rolling(20).max()
-    d["prior_high6"]=d.high.shift(1).rolling(6).max()
-    d["ema9"]=d.close.ewm(span=9,adjust=False).mean(); d["ema20"]=d.close.ewm(span=20,adjust=False).mean()
-    x=d.iloc[-1]
-    if pd.isna(x.vol_avg) or x.vol_avg<=0 or pd.isna(x.prior_high):return None
-    vr=float(x.volume/x.vol_avg); close=float(x.close); atr=ctx["atr"]
-    breakout=close>float(x.prior_high) and close>float(x.ema9)>float(x.ema20) and vr>=1.5
-    if not breakout or ltp is None or ltp<=0:return None
-    if ctx["weekly_trend"]=="BEARISH" and not (-20<=ctx["correction_pct"]<=-8):return None
-    if (ltp-close)/max(atr,.01)>.35:return None
-    entry=float(ltp); support=min(ctx["support_20d"],float(d.low.tail(12).min()))
-    stop=max(support-.25*atr,entry-1.5*atr)
-    if stop<=0 or stop>=entry:stop=entry-1.5*atr
-    risk=entry-stop; resistance=ctx["resistance_20d"]
-    t1=entry+max(1.5*risk,min(max(resistance-entry,0),2*risk))
-    t2=entry+max(2.5*risk,min(max(resistance+.5*atr-entry,0),3*risk))
-    t3=entry+max(3.5*risk,min(max(resistance+1.5*atr-entry,0),4*risk))
-    score=45+(15 if ctx["daily_trend"]=="BULLISH" else 0)+(10 if ctx["weekly_trend"]=="BULLISH" else 0)
-    score+=(10 if 40<=ctx["rsi_daily"]<=68 else 0)+(10 if vr>=2 else 5)+(10 if -20<=ctx["correction_pct"]<=-8 else 0)
-    return {"signal_type":"CONFIRMED BREAKOUT BUY NOW","entry_price":round(entry,2),"stop_loss":round(stop,2),
+    d["prior_high5"]=d.high.shift(1).rolling(5).max()
+    d["ema9"]=d.close.ewm(span=9,adjust=False).mean()
+    x=d.iloc[-1]; prev=d.iloc[-2]
+    if pd.isna(x.vol_avg) or x.vol_avg<=0 or pd.isna(x.prior_high5):return None
+    vr=float(x.volume/x.vol_avg); close=float(x.close); low=float(x.low); op=float(x.open)
+    support=float(ctx["support_20d"]); atr=max(float(ctx["atr"]),.01)
+    near_support=low<=support*1.025 and close>=support*.985
+    support_reclaim=float(prev.close)<support and close>support and low<=support*1.01
+    if not (close>op and close>float(x.prior_high5) and vr>=1.3 and (near_support or support_reclaim)):return None
+    if ltp is None or ltp<=0:return None
+    if (float(ltp)-close)/atr>.50:return None
+    entry=float(ltp); recent_low=min(float(d.low.tail(6).min()),support)
+    stop=min(recent_low-.20*atr,entry-.8*atr)
+    if stop<=0 or stop>=entry:stop=entry-1.2*atr
+    risk=entry-stop
+    if risk<=0 or risk/entry*100>5:return None
+    resistance=max(float(ctx["resistance_20d"]),float(d.high.tail(20).max()))
+    t1=max(entry+1.5*risk,min(max(resistance-entry,0),2*risk))
+    t2=max(entry+2.5*risk,min(max(resistance+.5*atr-entry,0),3*risk))
+    t3=max(entry+3.5*risk,min(max(resistance+1.5*atr-entry,0),4*risk))
+    setup="SUPPORT RECLAIM" if support_reclaim else "SUPPORT REVERSAL"
+    score=55+(10 if ctx["daily_trend"]=="BULLISH" else 0)+(5 if ctx["weekly_trend"]=="BULLISH" else 0)
+    score+=(10 if 35<=ctx["rsi_daily"]<=65 else 0)+(10 if vr>=1.8 else 5)+(10 if close>=float(x.ema9) else 0)
+    return {"signal_type":setup+" BUY NOW","entry_price":round(entry,2),"stop_loss":round(stop,2),
       "target_1":round(t1,2),"target_2":round(t2,2),"target_3":round(t3,2),
-      "target_1_pct":round((t1/entry-1)*100,2),"target_2_pct":round((t2/entry-1)*100,2),
-      "target_3_pct":round((t3/entry-1)*100,2),"risk_pct":round((entry-stop)/entry*100,2),
-      "volume_ratio_5m":round(vr,2),"breakout_level":round(float(x.prior_high),2),"signal_score":min(score,100),
-      "correction_pct":ctx["correction_pct"],"rsi_daily":round(ctx["rsi_daily"],1),"weekly_trend":ctx["weekly_trend"],
-      "daily_trend":ctx["daily_trend"],"reason":"Closed 5-minute candle broke prior 20-bar high with volume confirmation"}
+      "target_1_pct":round((t1/entry-1)*100,2),"target_2_pct":round((t2/entry-1)*100,2),"target_3_pct":round((t3/entry-1)*100,2),
+      "risk_pct":round((entry-stop)/entry*100,2),"volume_ratio_5m":round(vr,2),"breakout_level":round(float(x.prior_high5),2),
+      "signal_score":min(score,100),"correction_pct":ctx["correction_pct"],"rsi_daily":round(ctx["rsi_daily"],1),
+      "weekly_trend":ctx["weekly_trend"],"daily_trend":ctx["daily_trend"],"support_level":round(support,2),
+      "reason":f"{setup}: bullish 5-minute close above prior 5-candle high near/reclaiming 20-day support; volume {vr:.2f}x"}
 
 
 def diagnose_intraday(rows,ctx,ltp):
-    """Explain the existing strict BUY gate without changing its thresholds."""
-    d=frame(rows)
-    out={"intraday_rows_received":len(d),"intraday_rows_used":0,"status":"REJECTED","rejection_reasons":[]}
-    if not ctx:
-        out["rejection_reasons"].append("insufficient completed daily history (need at least 60 candles)")
-        return out
-    if len(d)<30:
-        out["rejection_reasons"].append("insufficient 5-minute candle history (need at least 30 rows)")
-        return out
+    d=frame(rows); out={"intraday_rows_received":len(d),"intraday_rows_used":0,"status":"REJECTED","rejection_reasons":[]}
+    if not ctx: out["rejection_reasons"].append("insufficient completed daily history (need 60 candles)"); return out
+    if len(d)<30: out["rejection_reasons"].append("insufficient 5-minute candle history"); return out
     now=datetime.now(IST).replace(tzinfo=None)
-    if not d.empty and (now-d.iloc[-1].date).total_seconds()<300:
-        d=d.iloc[:-1]
-        out["latest_5m_candle_removed_as_incomplete"]=True
+    if not d.empty and (now-d.iloc[-1].date).total_seconds()<300: d=d.iloc[:-1]; out["latest_5m_candle_removed_as_incomplete"]=True
     out["intraday_rows_used"]=len(d)
-    if len(d)<25:
-        out["rejection_reasons"].append("fewer than 25 completed 5-minute candles after removing incomplete candle")
-        return out
-    d["vol_avg"]=d.volume.shift(1).rolling(20).mean()
-    d["prior_high"]=d.high.shift(1).rolling(20).max()
-    d["ema9"]=d.close.ewm(span=9,adjust=False).mean()
-    d["ema20"]=d.close.ewm(span=20,adjust=False).mean()
-    x=d.iloc[-1]
-    if pd.isna(x.vol_avg) or x.vol_avg<=0 or pd.isna(x.prior_high):
-        out["rejection_reasons"].append("volume average or prior 20-bar high unavailable")
-        return out
-    vr=float(x.volume/x.vol_avg); close=float(x.close); ltp=num(ltp)
-    out.update({"last_completed_5m_close":round(close,2),"ltp":ltp,
-      "prior_20_bar_high":round(float(x.prior_high),2),"ema9_5m":round(float(x.ema9),2),
-      "ema20_5m":round(float(x.ema20),2),"volume_ratio_5m":round(vr,2),
-      "daily_rsi":round(ctx["rsi_daily"],1),"daily_trend":ctx["daily_trend"],
-      "weekly_trend":ctx["weekly_trend"],"correction_pct":ctx["correction_pct"]})
-    checks={
-      "20-bar breakout":close>float(x.prior_high),
-      "5m EMA alignment":close>float(x.ema9)>float(x.ema20),
-      "5m volume >= 1.5x":vr>=1.5,
+    if len(d)<25: out["rejection_reasons"].append("fewer than 25 completed 5-minute candles"); return out
+    d["vol_avg"]=d.volume.shift(1).rolling(20).mean(); d["prior_high5"]=d.high.shift(1).rolling(5).max()
+    x=d.iloc[-1]; prev=d.iloc[-2]
+    if pd.isna(x.vol_avg) or x.vol_avg<=0 or pd.isna(x.prior_high5): out["rejection_reasons"].append("volume average or prior 5-bar high unavailable"); return out
+    vr=float(x.volume/x.vol_avg); ltp=num(ltp); support=float(ctx["support_20d"])
+    near=float(x.low)<=support*1.025 and float(x.close)>=support*.985
+    reclaim=float(prev.close)<support and float(x.close)>support and float(x.low)<=support*1.01
+    checks={"bullish candle close":float(x.close)>float(x.open),"break above previous 5 candle highs":float(x.close)>float(x.prior_high5),
+      "volume >= 1.3x average":vr>=1.3,"at/reclaiming 20-day support":near or reclaim,
       "valid live price":ltp is not None and ltp>0,
-      "not extended > 0.35 daily ATR":ltp is not None and ltp>0 and (ltp-close)/max(ctx["atr"],.01)<=.35,
-      "weekly trend/correction filter":ctx["weekly_trend"]!="BEARISH" or -20<=ctx["correction_pct"]<=-8
-    }
-    out["checks"]=checks
-    out["rejection_reasons"]=[name+" failed" for name,passed in checks.items() if not passed]
-    out["status"]="TECHNICAL_PASS" if all(checks.values()) else "REJECTED"
+      "not extended > 0.50 daily ATR":ltp is not None and ltp>0 and (ltp-float(x.close))/max(ctx["atr"],.01)<=.50}
+    out.update({"support_20d":round(support,2),"prior_5_bar_high":round(float(x.prior_high5),2),"volume_ratio_5m":round(vr,2),
+      "daily_trend":ctx["daily_trend"],"weekly_trend":ctx["weekly_trend"],"correction_pct":ctx["correction_pct"],"checks":checks})
+    out["rejection_reasons"]=[k+" failed" for k,v in checks.items() if not v]; out["status"]="TECHNICAL_PASS" if all(checks.values()) else "REJECTED"
     return out
+
 
 def _run_scan():
     now=datetime.now(IST)
@@ -213,7 +197,7 @@ def _run_scan():
             turnover=ltp*vol/1e7
             if turnover<MIN_TURNOVER:continue
             change=(ltp/prev-1)*100
-            if abs(change)>=.6 or turnover>=15: active.append({**stock,"ltp":ltp,"turnover_crore":turnover,"change_pct":change})
+            active.append({**stock,"ltp":ltp,"turnover_crore":turnover,"change_pct":change})
         active.sort(key=lambda x:(abs(x["change_pct"]),x["turnover_crore"]),reverse=True)
         pool=active if MAX_CANDIDATES<=0 else active[:MAX_CANDIDATES]; logging.info("Universe=%d liquid active candidates=%d (candidate cap=%s)",len(universe),len(pool),"NONE" if MAX_CANDIDATES<=0 else MAX_CANDIDATES)
         signals=[]; candidate_diagnostics=[]; watchlist=[]
@@ -234,9 +218,9 @@ def _run_scan():
                         signals.append({**s,**ctx,**sig})
                         watchlist.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"TECHNICAL_SETUP_PENDING_FUNDAMENTALS",
                           "signal_score":sig["signal_score"],"reason":"Technical gate passed; fundamental and combined-score checks pending"})
-                elif ctx and ctx["daily_trend"]=="BULLISH" and ctx["rsi_daily"]>=40:
-                    watchlist.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"WATCH_ONLY",
-                      "signal_score":"","reason":"; ".join(diag["rejection_reasons"]) or "Technical setup not confirmed"})
+                elif ctx:
+                    watchlist.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"WAIT_FOR_SUPPORT_BREAKOUT",
+                      "signal_score":"","reason":"; ".join(diag["rejection_reasons"]) or "Waiting for bullish support confirmation"})
             except Exception as e:
                 logging.warning("%s candle analysis failed: %s",s["symbol"],str(e)[:160])
                 candidate_diagnostics.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"DATA_ERROR",
@@ -250,16 +234,15 @@ def _run_scan():
                     cached=client.fundamentals(isin); cached["cached_date"]=date.today().isoformat(); cache[isin]=cached
                 except Exception as e: logging.warning("%s fundamentals unavailable: %s",s["symbol"],str(e)[:120]); continue
             f=fundamentals_score(cached)
-            if f["fundamental_score"] is None or f["fundamental_coverage"]<.45:continue
-            if s["signal_score"]<MIN_SCORE or s["risk_pct"]>5:continue
-            if s["weekly_trend"]=="BEARISH" and not (-20<=s["correction_pct"]<=-8):continue
-            combined=.65*s["signal_score"]+.35*f["fundamental_score"]
-            if combined>=MIN_SCORE: final.append({**s,**f,"combined_score":round(combined,1)})
+            if f["fundamental_score"] is None or f["fundamental_coverage"]<.30 or f["fundamental_score"]<50:continue
+            if s["signal_score"]<60 or s["risk_pct"]>5:continue
+            combined=.70*s["signal_score"]+.30*f["fundamental_score"]
+            if combined>=60: final.append({**s,**f,"combined_score":round(combined,1)})
         final.sort(key=lambda x:x["combined_score"],reverse=True); final=final[:MAX_BUYS]
         with open(CACHE,"w",encoding="utf-8") as f: json.dump(cache,f,ensure_ascii=False)
         cols=["rank","action","symbol","name","date","scan_time_ist","signal_type","news_count_7d","news_headlines","news_status","entry_price","stop_loss","target_1","target_2","target_3",
           "target_1_pct","target_2_pct","target_3_pct","risk_pct","combined_score","signal_score","fundamental_score","fundamental_coverage",
-          "correction_pct","swing_high_60d","support_20d","resistance_20d","rsi_daily","volume_ratio_5m","breakout_level","daily_trend",
+          "correction_pct","swing_high_60d","support_20d","support_level","resistance_20d","rsi_daily","volume_ratio_5m","breakout_level","daily_trend",
           "weekly_trend","turnover_crore","ROCE_pct","ROE_pct","Revenue_growth_pct","Net_profit_growth_pct","PE","Sector_PE",
           "Operating_cash_flow","Liabilities_to_assets","reason"]
         rows=[]
@@ -272,7 +255,7 @@ def _run_scan():
                 msg+=f"\n\n🟢 BUY NOW #{i} {s['symbol']} | ₹{s['entry_price']:.2f} | Score {s['combined_score']:.1f}/100"
                 msg+=f"\nSL ₹{s['stop_loss']:.2f} | T1 ₹{s['target_1']:.2f} | T2 ₹{s['target_2']:.2f} | T3 ₹{s['target_3']:.2f}"
                 msg+=f"\nCorrection {s['correction_pct']:.1f}% | 5m volume {s['volume_ratio_5m']:.2f}x | Risk {s['risk_pct']:.2f}%"
-        else: msg+="\n\n⚪ NO STRONG BUY NOW SETUP. No forced picks."
+        else: msg+="\n\n⚪ NO CONFIRMED SUPPORT BREAKOUT YET. No forced picks; watchlist is in the scan report."
         msg+="\n\nResearch alert only. No orders are placed. Check live price/liquidity before acting."
         message_sent=send_telegram_message(msg)
         if not message_sent: logging.error("Telegram text alert was not delivered; check bot token/chat ID and bot permissions.")
