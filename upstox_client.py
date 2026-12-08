@@ -69,4 +69,10 @@ class UpstoxClient:
             try:out[key]=self.get(f"/v2/fundamentals/{isin}/{endpoint}")
             except UpstoxAPIError as e:out[key]={"_error":str(e)}
         return out
+    def news(self,keys):
+        out={}
+        for i in range(0,len(keys),30):
+            data=self.get("/v2/news",{"category":"instrument_keys","instrument_keys":",".join(keys[i:i+30]),"page_number":1,"page_size":100})
+            if isinstance(data,dict):out.update(data)
+        return out
     def close(self):self.session.close()
