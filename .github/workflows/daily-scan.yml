@@ -1,6 +1,11 @@
 name: NSE BUY NOW Swing Scanner
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scanner.py'
+      - '.github/workflows/daily-scan.yml'
   schedule:
     # One post-close scan at 3:35 PM IST on weekdays (10:05 UTC).
     # This gives the final 5-minute candle time to close.
