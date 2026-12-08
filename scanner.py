@@ -186,7 +186,7 @@ def main():
             if combined>=MIN_SCORE: final.append({**s,**f,"combined_score":round(combined,1)})
         final.sort(key=lambda x:x["combined_score"],reverse=True); final=final[:MAX_BUYS]
         with open(CACHE,"w",encoding="utf-8") as f: json.dump(cache,f,ensure_ascii=False)
-        cols=["rank","action","symbol","name","date","scan_time_ist","signal_type","entry_price","stop_loss","target_1","target_2","target_3",
+        cols=["rank","action","symbol","name","date","scan_time_ist","signal_type","news_count_7d","news_headlines","news_status","entry_price","stop_loss","target_1","target_2","target_3",
           "target_1_pct","target_2_pct","target_3_pct","risk_pct","combined_score","signal_score","fundamental_score","fundamental_coverage",
           "correction_pct","swing_high_60d","support_20d","resistance_20d","rsi_daily","volume_ratio_5m","breakout_level","daily_trend",
           "weekly_trend","turnover_crore","ROCE_pct","ROE_pct","Revenue_growth_pct","Net_profit_growth_pct","PE","Sector_PE",
