@@ -128,13 +128,13 @@ def intraday_signal(rows,ctx,ltp):
     t3=entry+max(3.5*risk,min(max(resistance+1.5*atr-entry,0),4*risk))
     score=45+(15 if ctx["daily_trend"]=="BULLISH" else 0)+(10 if ctx["weekly_trend"]=="BULLISH" else 0)
     score+=(10 if 40<=ctx["rsi_daily"]<=68 else 0)+(10 if vr>=2 else 5)+(10 if -20<=ctx["correction_pct"]<=-8 else 0)
-    return {"signal_type":"CONFIRMED SUPPORT REVERSAL BUY NOW" if reversal else "CONFIRMED BREAKOUT BUY NOW","entry_price":round(entry,2),"stop_loss":round(stop,2),
+    return {"signal_type":"CONFIRMED BREAKOUT BUY NOW","entry_price":round(entry,2),"stop_loss":round(stop,2),
       "target_1":round(t1,2),"target_2":round(t2,2),"target_3":round(t3,2),
       "target_1_pct":round((t1/entry-1)*100,2),"target_2_pct":round((t2/entry-1)*100,2),
       "target_3_pct":round((t3/entry-1)*100,2),"risk_pct":round((entry-stop)/entry*100,2),
       "volume_ratio_5m":round(vr,2),"breakout_level":round(float(x.prior_high),2),"signal_score":min(score,100),
       "correction_pct":ctx["correction_pct"],"rsi_daily":round(ctx["rsi_daily"],1),"weekly_trend":ctx["weekly_trend"],
-      "daily_trend":ctx["daily_trend"],"reason":"Closed 5-minute reversal candle confirmed near support with volume" if reversal else "Closed 5-minute candle broke prior 20-bar high with volume confirmation"}
+      "daily_trend":ctx["daily_trend"],"reason":"Closed 5-minute candle broke prior 20-bar high with volume confirmation"}
 
 def main():
     now=datetime.now(IST)
