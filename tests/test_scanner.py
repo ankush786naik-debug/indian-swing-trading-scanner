@@ -21,7 +21,8 @@ class ScannerTests(unittest.TestCase):
 
     def test_support_reversal_signal_uses_five_bar_breakout(self):
         from datetime import datetime, timedelta
-        now = datetime.now().replace(second=0, microsecond=0) - timedelta(hours=2)
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo("Asia/Kolkata")).replace(second=0, microsecond=0) - timedelta(hours=2)
         rows = []
         for i in range(30):
             rows.append({"date": (now + timedelta(minutes=5*i)).isoformat(), "open":100, "high":100.5, "low":99.5, "close":100, "volume":1000})
