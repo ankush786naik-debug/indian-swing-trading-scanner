@@ -62,6 +62,11 @@ class UpstoxClient:
         data=self.get(f"/v3/historical-candle/intraday/{quote(key,safe='')}/{unit}/{interval}")
         rows=data.get("candles",[]) if isinstance(data,dict) else []
         return [{"date":x[0],"open":x[1],"high":x[2],"low":x[3],"close":x[4],"volume":x[5]} for x in rows if isinstance(x,(list,tuple)) and len(x)>=6]
+    def historical_intraday_candles(self,key,start,end,unit="minutes",interval="5"):
+        """Fetch prior-session intraday history; V3 allows one month for 1-15m candles."""
+        data=self.get(f"/v3/historical-candle/{quote(key,safe='')}/{unit}/{interval}/{end}/{start}")
+        rows=data.get("candles",[]) if isinstance(data,dict) else []
+        return [{"date":x[0],"open":x[1],"high":x[2],"low":x[3],"close":x[4],"volume":x[5]} for x in rows if isinstance(x,(list,tuple)) and len(x)>=6]
     def fundamentals(self,isin):
         if not isin:return {}
         out={}
