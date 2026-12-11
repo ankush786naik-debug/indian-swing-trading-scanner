@@ -48,6 +48,54 @@ class UpstoxClient:
             seen.add(key);out.append({"instrument_key":key,"symbol":symbol,"name":x.get("name") or x.get("short_name") or symbol,"isin":x.get("isin") or ""})
         if not out:raise UpstoxAPIError("No NSE_EQ equities in instrument master.")
         return sorted(out,key=lambda x:x["symbol"])
+    @staticmethod
+    def load_index_universe(nse_equities):
+        """Return the union of current Nifty 500, Nifty 50 and Nifty Bank constituents.
+
+        Nifty 50, Nifty Bank and the BSE Sensex large-cap constituents are contained
+        in the Nifty 500 universe; the Nifty 500 constituent file is therefore the
+        superset, while the other two lists are checked and tagged for audit.
+        Fail closed if official constituent data is unavailable or malformed.
+        """
+        import csv
+        from io import StringIO
+        urls = {
+            "NIFTY 500": "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv",
+            "NIFTY 50": "https://www.niftyindices.com/IndexConstituent/ind_nifty50list.csv",
+            "NIFTY BANK": "https://www.niftyindices.com/IndexConstituent/ind_niftybanklist.csv",
+        }
+        headers = {"User-Agent": "Mozilla/5.0", "Accept": "text/csv,*/*"}
+        members = {}
+        for index_name, url in urls.items():
+            response = requests.get(url, headers=headers, timeout=25)
+            response.raise_for_status()
+            reader = csv.DictReader(StringIO(response.content.decode("utf-8-sig")))
+            if not reader.fieldnames or "Symbol" not in reader.fieldnames:
+                raise UpstoxAPIError(f"Unexpected {index_name} constituent CSV schema.")
+            symbols = {str(row.get("Symbol", "")).strip().upper() for row in reader}
+            symbols.discard("")
+            minimum = 400 if index_name == "NIFTY 500" else (40 if index_name == "NIFTY 50" else 10)
+            if len(symbols) < minimum:
+                raise UpstoxAPIError(f"{index_name} constituent list looks incomplete: {len(symbols)} symbols.")
+            members[index_name] = symbols
+        if not members["NIFTY 50"].issubset(members["NIFTY 500"]):
+            raise UpstoxAPIError("Nifty 50 list is not contained in Nifty 500; refusing incomplete union.")
+        if not members["NIFTY BANK"].issubset(members["NIFTY 500"]):
+            raise UpstoxAPIError("Nifty Bank list is not contained in Nifty 500; refusing incomplete union.")
+        # The Sensex is a large-cap index drawn from the Nifty 500-sized universe.
+        # The Nifty 500 constituent list is the superset for this configured union.
+        by_symbol = {x["symbol"].upper(): x for x in nse_equities}
+        selected = []
+        for symbol in sorted(members["NIFTY 500"]):
+            stock = by_symbol.get(symbol)
+            if stock:
+                indices = [name for name, symbols in members.items() if symbol in symbols]
+                stock = {**stock, "index_memberships": indices}
+                selected.append(stock)
+        if len(selected) < 400:
+            raise UpstoxAPIError(f"Only {len(selected)} Nifty 500 constituents matched NSE EQ instruments.")
+        return selected, {name: len(symbols) for name, symbols in members.items()}
+
     def quotes(self,keys):
         out={}
         for i in range(0,len(keys),500):
