@@ -198,8 +198,10 @@ def _run_scan():
             if turnover<MIN_TURNOVER:continue
             change=(ltp/prev-1)*100
             active.append({**stock,"ltp":ltp,"turnover_crore":turnover,"change_pct":change})
-        active.sort(key=lambda x:(abs(x["change_pct"]),x["turnover_crore"]),reverse=True)
-        pool=active if MAX_CANDIDATES<=0 else active[:MAX_CANDIDATES]; logging.info("Universe=%d liquid active candidates=%d (candidate cap=%s)",len(universe),len(pool),"NONE" if MAX_CANDIDATES<=0 else MAX_CANDIDATES)
+        # Rank by traded value first: liquidity is more useful than the largest price move for swing entries.
+        active.sort(key=lambda x:x["turnover_crore"],reverse=True)
+        pool=active if MAX_CANDIDATES<=0 else active[:MAX_CANDIDATES]
+        logging.info("NSE universe=%d | liquid candidates=%d | detailed candle shortlist=%s | ranking=turnover",len(universe),len(active),len(pool))
         signals=[]; candidate_diagnostics=[]; watchlist=[]
         for s in pool:
             try:
