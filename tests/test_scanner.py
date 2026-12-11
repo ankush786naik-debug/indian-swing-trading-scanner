@@ -34,6 +34,20 @@ class ScannerTests(unittest.TestCase):
         self.assertGreater(signal["target_1"], signal["entry_price"])
         self.assertLess(signal["stop_loss"], signal["entry_price"])
 
+
+    def test_historical_and_live_candles_merge_without_duplicates(self):
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        base = datetime.now(ZoneInfo("Asia/Kolkata")) - timedelta(days=2)
+        historical = [{"date": (base + timedelta(minutes=5*i)).isoformat(),
+                       "open":100, "high":101, "low":99, "close":100, "volume":1000}
+                      for i in range(35)]
+        live = [historical[-1], {"date": (base + timedelta(minutes=5*35)).isoformat(),
+                                 "open":100, "high":101, "low":99, "close":100, "volume":1200}]
+        merged = frame(historical + live)
+        self.assertEqual(len(merged), 36)
+        self.assertTrue(merged["date"].is_monotonic_increasing)
+
     def test_frame_normalizes_candle_rows(self):
         rows = [{
             "date": "2026-11-30T09:15:00+05:30",
