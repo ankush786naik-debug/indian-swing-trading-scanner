@@ -209,7 +209,15 @@ def _run_scan():
                 # Use completed daily candles only; never let today's partial candle distort trend/ATR.
                 if not daily.empty: daily=daily[daily["date"].dt.date < now.date()].reset_index(drop=True)
                 ctx=daily_context(daily)
-                intraday=client.intraday_candles(s["instrument_key"],"minutes","5") if ctx else []
+                if ctx:
+                    # Historical V3 provides up to one month of 5-minute candles; append today's live-session candles.
+                    history_start=(now.date()-timedelta(days=29)).isoformat()
+                    history_end=(now.date()-timedelta(days=1)).isoformat()
+                    prior=client.historical_intraday_candles(s["instrument_key"],history_start,history_end,"minutes","5")
+                    today=client.intraday_candles(s["instrument_key"],"minutes","5")
+                    intraday=prior+today
+                else:
+                    intraday=[]
                 diag=diagnose_intraday(intraday,ctx,s["ltp"])
                 diag.update({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"turnover_crore":round(s["turnover_crore"],2),
                   "daily_candles_completed":len(daily),"daily_history_status":"OK" if ctx else "INSUFFICIENT"})
@@ -227,6 +235,11 @@ def _run_scan():
                 logging.warning("%s candle analysis failed: %s",s["symbol"],str(e)[:160])
                 candidate_diagnostics.append({"symbol":s["symbol"],"name":s["name"],"ltp":s["ltp"],"status":"DATA_ERROR",
                   "rejection_reasons":["candle analysis/API error: "+str(e)[:180]]})
+        technical_evaluated=sum(1 for x in candidate_diagnostics if x.get("status") in ("REJECTED","TECHNICAL_PASS"))
+        data_errors=sum(1 for x in candidate_diagnostics if x.get("status")=="DATA_ERROR")
+        insufficient_history=sum(1 for x in candidate_diagnostics if x.get("status")=="REJECTED" and any("history" in r for r in x.get("rejection_reasons",[])))
+        coverage_pct=(technical_evaluated/len(pool)*100) if pool else 0.0
+        scan_complete=bool(pool) and coverage_pct>=90.0
         signals.sort(key=lambda x:(x["signal_score"],x["turnover_crore"]),reverse=True)
         final=[]
         for s in signals[:MAX_BUYS*2]:
@@ -257,7 +270,9 @@ def _run_scan():
                 msg+=f"\n\n🟢 BUY NOW #{i} {s['symbol']} | ₹{s['entry_price']:.2f} | Score {s['combined_score']:.1f}/100"
                 msg+=f"\nSL ₹{s['stop_loss']:.2f} | T1 ₹{s['target_1']:.2f} | T2 ₹{s['target_2']:.2f} | T3 ₹{s['target_3']:.2f}"
                 msg+=f"\nCorrection {s['correction_pct']:.1f}% | 5m volume {s['volume_ratio_5m']:.2f}x | Risk {s['risk_pct']:.2f}%"
-        else: msg+="\n\n⚪ NO CONFIRMED SUPPORT BREAKOUT YET. No forced picks; watchlist is in the scan report."
+        elif scan_complete: msg+="\n\n⚪ NO CONFIRMED SUPPORT BREAKOUT. Data coverage is sufficient; no forced picks."
+        else: msg+=f"\n\n⚠️ SCAN INCOMPLETE — only {technical_evaluated}/{len(pool)} candidates passed data checks ({coverage_pct:.1f}% coverage). No conclusion about BUY setups; check scan diagnostics."
+        msg+=f"\nData checked: {technical_evaluated}/{len(pool)} | API/data errors: {data_errors} | Insufficient history: {insufficient_history}"
         msg+="\n\nResearch alert only. No orders are placed. Check live price/liquidity before acting."
         message_sent=send_telegram_message(msg)
         if not message_sent: logging.error("Telegram text alert was not delivered; check bot token/chat ID and bot permissions.")
@@ -270,7 +285,9 @@ def _run_scan():
             for reason in item.get("rejection_reasons",[]):
                 rejection_counts[reason]=rejection_counts.get(reason,0)+1
         with open(os.path.join(OUT,"scan_diagnostics.json"),"w",encoding="utf-8") as f:
-            json.dump({"timestamp_ist":now.isoformat(),"universe":len(universe),"liquid_candidates":len(pool),
+            json.dump({"timestamp_ist":now.isoformat(),"status":"COMPLETE" if scan_complete else "INCOMPLETE",
+              "universe":len(universe),"liquid_candidates":len(pool),"technical_evaluated":technical_evaluated,
+              "data_errors":data_errors,"insufficient_history":insufficient_history,"data_coverage_pct":round(coverage_pct,1),
               "technical_signals":len(signals),"final_buy_now":len(final),"watchlist_count":len(watchlist),
               "rejection_reason_counts":rejection_counts,"candidates":candidate_diagnostics,
               "telegram_message_sent":message_sent,"telegram_csv_sent":document_sent},f,indent=2)
