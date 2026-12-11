@@ -185,7 +185,8 @@ def _run_scan():
         try:
             with open(CACHE,encoding="utf-8") as f: cache=json.load(f)
         except (OSError,ValueError): cache={}
-        universe=client.load_nse_equities()
+        all_nse_equities=client.load_nse_equities()
+        universe,index_counts=client.load_index_universe(all_nse_equities)
         quotes=client.quotes([x["instrument_key"] for x in universe])
         by_key={x["instrument_key"]:x for x in universe}; by_symbol={x["symbol"]:x for x in universe}; active=[]
         for key,q in quotes.items():
@@ -201,7 +202,7 @@ def _run_scan():
         # Rank by traded value first: liquidity is more useful than the largest price move for swing entries.
         active.sort(key=lambda x:x["turnover_crore"],reverse=True)
         pool=active if MAX_CANDIDATES<=0 else active[:MAX_CANDIDATES]
-        logging.info("NSE universe=%d | liquid candidates=%d | detailed candle shortlist=%s | ranking=turnover",len(universe),len(active),len(pool))
+        logging.info("Index universe=%d (Nifty 500) | index constituents=%s | liquid candidates=%d | detailed candle shortlist=%s | ranking=turnover",len(universe),index_counts,len(active),len(pool))
         signals=[]; candidate_diagnostics=[]; watchlist=[]
         for s in pool:
             try:
@@ -264,7 +265,7 @@ def _run_scan():
         for i,s in enumerate(final,1):
             row={k:s.get(k) for k in cols if k not in ("rank","action")}; row.update(rank=i,action="BUY NOW",date=now.date().isoformat(),scan_time_ist=now.isoformat()); rows.append(row)
         path=os.path.join(OUT,"strong_buy_now.csv"); pd.DataFrame(rows,columns=cols).to_csv(path,index=False,encoding="utf-8-sig")
-        msg=f"🇮🇳 NSE SWING SCANNER | {now:%d %b %Y %H:%M IST}\nUniverse: {len(universe)} | Liquid candidates: {len(pool)} | Qualified BUY NOW: {len(final)}"
+        msg=f"🇮🇳 INDEX SWING SCANNER | {now:%d %b %Y %H:%M IST}\nUniverse: Nifty 500 (Nifty 50 + Nifty Bank + Sensex large-cap coverage) | Stocks loaded: {len(universe)}\nNifty 500: {index_counts.get('NIFTY 500',0)} | Nifty 50: {index_counts.get('NIFTY 50',0)} | Bank Nifty: {index_counts.get('NIFTY BANK',0)}\nLiquid candidates: {len(pool)} | Qualified BUY NOW: {len(final)}"
         if final:
             for i,s in enumerate(final,1):
                 msg+=f"\n\n🟢 BUY NOW #{i} {s['symbol']} | ₹{s['entry_price']:.2f} | Score {s['combined_score']:.1f}/100"
@@ -286,7 +287,7 @@ def _run_scan():
                 rejection_counts[reason]=rejection_counts.get(reason,0)+1
         with open(os.path.join(OUT,"scan_diagnostics.json"),"w",encoding="utf-8") as f:
             json.dump({"timestamp_ist":now.isoformat(),"status":"COMPLETE" if scan_complete else "INCOMPLETE",
-              "universe":len(universe),"liquid_candidates":len(pool),"technical_evaluated":technical_evaluated,
+              "universe":len(universe),"universe_type":"NIFTY_500_INDEX_CONSTITUENTS","index_constituent_counts":index_counts,"liquid_candidates":len(pool),"technical_evaluated":technical_evaluated,
               "data_errors":data_errors,"insufficient_history":insufficient_history,"data_coverage_pct":round(coverage_pct,1),
               "technical_signals":len(signals),"final_buy_now":len(final),"watchlist_count":len(watchlist),
               "rejection_reason_counts":rejection_counts,"candidates":candidate_diagnostics,
